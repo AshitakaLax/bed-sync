@@ -90,7 +90,7 @@ jobs:
       - name: Test and build
         run: >
           ./gradlew --no-daemon
-          testDebugUnitTest --tests 'app.bedsync.ProtocolTest' --tests 'app.bedsync.BedControllerTest'
+          testDebugUnitTest --tests 'app.bedsync.ProtocolTest' --tests 'app.bedsync.BedControllerTest' --tests 'app.bedsync.Snore*'
           assembleRelease
           -PversionName=${{ steps.version.outputs.name }}
           -PversionCode=${{ steps.version.outputs.code }}

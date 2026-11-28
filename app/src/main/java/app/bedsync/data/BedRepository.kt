@@ -11,6 +11,7 @@ import app.bedsync.ble.BedLink
 import app.bedsync.ble.BedScanner
 import app.bedsync.ble.BleLog
 import app.bedsync.control.BedController
+import app.bedsync.control.LinkStatus
 import app.bedsync.control.Side
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,7 +22,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The app's single source of truth: the two bed slots, their Bluetooth links, the scanner and
@@ -87,8 +90,28 @@ class BedRepository(private val context: Context) {
         pauseJob?.cancel()
         pauseJob = scope.launch {
             delay(DISCONNECT_AFTER_MS)
-            links.values.forEach { it.stop() }
+            links.filterKeys { it !in kept }.values.forEach { it.stop() }
         }
+    }
+
+    /** Beds that stay connected with the app off screen, such as the one the snore response moves. */
+    private val kept = mutableSetOf<Side>()
+
+    fun keepConnected(side: Side) {
+        kept += side
+        if (!choosingBed) links.getValue(side).start()
+    }
+
+    fun stopKeepingConnected(side: Side) {
+        kept -= side
+        if (!active && !choosingBed) links.getValue(side).stop()
+    }
+
+    /** Connects [side] if need be and waits until it is ready, or gives up after [timeoutMs]. */
+    suspend fun awaitConnected(side: Side, timeoutMs: Long): Boolean {
+        val link = links.getValue(side)
+        if (!choosingBed) link.start()
+        return withTimeoutOrNull(timeoutMs) { link.state.first { it.status == LinkStatus.CONNECTED } } != null
     }
 
     /**
@@ -109,7 +132,7 @@ class BedRepository(private val context: Context) {
     fun endChoosingBed() {
         choosingBed = false
         scanner.stop()
-        if (active) links.values.forEach { it.start() }
+        links.forEach { (side, link) -> if (active || side in kept) link.start() }
     }
 
     fun assign(side: Side, address: String, deviceName: String?) {
@@ -159,7 +182,8 @@ class BedRepository(private val context: Context) {
             when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)) {
                 BluetoothAdapter.STATE_ON -> {
                     _bluetoothOn.value = true
-                    if (active && !choosingBed) links.values.forEach { it.retryNow() }
+                    // Only links that are wanted reconnect; the others ignore it.
+                    if ((active || kept.isNotEmpty()) && !choosingBed) links.values.forEach { it.retryNow() }
                 }
                 BluetoothAdapter.STATE_OFF -> {
                     _bluetoothOn.value = false
