@@ -46,6 +46,7 @@ class SnoreResponder(
     private var startedAt = 0L
     private var snoring = false
     private var busy = false
+    private var lowering = false
     private var lastResponse: Long? = null
     private var lastFailure: Long? = null
     private var raisedMs = 0L
@@ -61,7 +62,8 @@ class SnoreResponder(
         when (event) {
             is SnoreDetector.SnoringStarted -> {
                 snoring = true
-                lowerJob?.cancel()
+                // Snoring again calls off a lowering still waiting for quiet, not one already moving.
+                if (!lowering) lowerJob?.cancel()
                 maybeRespond()
             }
             is SnoreDetector.Sound -> if (snoring) maybeRespond()
@@ -85,16 +87,19 @@ class SnoreResponder(
         actionJob = scope.launch {
             val side = settings.side
             val name = beds.name(side)
-            val (problem, text) = when (settings.response) {
-                SnoreResponse.ANTI_SNORE ->
-                    beds.press(side, Position.ANTI_SNORE.recall) to "$name to the Anti-snore position"
-                SnoreResponse.RAISE_HEAD -> {
-                    val ms = settings.raiseSeconds * 1000L
-                    beds.move(side, Motor.HEAD.up, "Snore response", ms).also { if (it == null) raisedMs += ms } to
-                        "Raised the head of $name (${settings.raiseSeconds} s)"
+            val (problem, text) = try {
+                when (settings.response) {
+                    SnoreResponse.ANTI_SNORE ->
+                        beds.press(side, Position.ANTI_SNORE.recall) to "$name to the Anti-snore position"
+                    SnoreResponse.RAISE_HEAD -> {
+                        val ms = settings.raiseSeconds * 1000L
+                        beds.move(side, Motor.HEAD.up, "Snore response", ms).also { if (it == null) raisedMs += ms } to
+                            "Raised the head of $name (${settings.raiseSeconds} s)"
+                    }
                 }
+            } finally {
+                busy = false
             }
-            busy = false
             if (problem == null) {
                 lastResponse = now
                 lastFailure = null
@@ -129,16 +134,29 @@ class SnoreResponder(
             delay(settings.lowerAfterQuietMin * MINUTE)
             if (snoring || busy) return@launch
             busy = true
+            lowering = true
             val side = settings.side
-            val ms = minOf(raisedMs, MAX_LOWER_MS)
-            val problem = beds.move(side, Motor.HEAD.down, "Snore response", ms)
-            busy = false
-            if (problem == null) {
-                raisedMs = 0
-                onAction(SnoreAction(clock(), side, SnoreAction.Kind.LOWER, ok = true, "Lowered the head of ${beds.name(side)} (${ms / 1000} s)"))
-            } else {
-                onAction(SnoreAction(clock(), side, SnoreAction.Kind.LOWER, ok = false, problem))
+            var lowered = 0L
+            var problem: String? = null
+            try {
+                // One move is capped below the controller's limit, so a long raise comes down in parts.
+                while (raisedMs > 0 && problem == null) {
+                    if (lowered > 0) delay(PAUSE_BETWEEN_PARTS_MS)
+                    val ms = minOf(raisedMs, MAX_LOWER_MS)
+                    problem = beds.move(side, Motor.HEAD.down, "Snore response", ms)
+                    if (problem == null) {
+                        raisedMs -= ms
+                        lowered += ms
+                    }
+                }
+            } finally {
+                busy = false
+                lowering = false
             }
+            if (lowered > 0) {
+                onAction(SnoreAction(clock(), side, SnoreAction.Kind.LOWER, ok = true, "Lowered the head of ${beds.name(side)} (${lowered / 1000} s)"))
+            }
+            problem?.let { onAction(SnoreAction(clock(), side, SnoreAction.Kind.LOWER, ok = false, it)) }
         }
     }
 
@@ -148,5 +166,8 @@ class SnoreResponder(
 
         /** Below the controller's 30 s limit for one move. */
         const val MAX_LOWER_MS = 25_000L
+
+        /** Lets one part's STOP reach the bed before the next part starts. */
+        const val PAUSE_BETWEEN_PARTS_MS = 500L
     }
 }

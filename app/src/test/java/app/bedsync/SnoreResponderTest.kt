@@ -179,6 +179,38 @@ class SnoreResponderTest {
     }
 
     @Test
+    fun snoringDuringTheLoweringDoesNotBlockLaterResponses() = runTest {
+        val rig = Rig(this, SnoreSettings(response = SnoreResponse.RAISE_HEAD, raiseSeconds = 4, startDelayMin = 0, cooldownMin = 15, lowerAfterQuietMin = 20))
+        rig.responder.onEvent(started)
+        at(1.0)
+        rig.responder.onEvent(ended)
+        // The lowering runs from 21:00 to 21:04; snoring comes back a second into it.
+        at(21.0 + 1.0 / 60)
+        rig.responder.onEvent(started)
+        at(37.0)
+        rig.responder.onEvent(sound)
+        runCurrent()
+        at(38.0)
+        assertEquals(listOf(0L to 0x24, 21 * MIN to 0x25, 37 * MIN to 0x24), rig.beds.moves.map { it.time to it.code })
+    }
+
+    @Test
+    fun aLongRaiseIsLoweredInFull() = runTest {
+        val rig = Rig(this, SnoreSettings(response = SnoreResponse.RAISE_HEAD, raiseSeconds = 10, startDelayMin = 0, cooldownMin = 10, lowerAfterQuietMin = 20))
+        rig.responder.onEvent(started)
+        for (minute in listOf(10, 20, 30)) {
+            at(minute.toDouble())
+            rig.responder.onEvent(sound)
+        }
+        at(31.0)
+        rig.responder.onEvent(ended)
+        at(60.0)
+        // 40 s raised, lowered as 25 s and then 15 s.
+        assertEquals(listOf(25_000L, 15_000L), rig.beds.moves.filter { it.code == 0x25 }.map { it.durationMs })
+        assertEquals("Lowered the head of Left bed (40 s)", rig.actions.single { it.kind == SnoreAction.Kind.LOWER }.text)
+    }
+
+    @Test
     fun stoppingEndsAMoveInProgress() = runTest {
         val rig = Rig(this, SnoreSettings(response = SnoreResponse.RAISE_HEAD, raiseSeconds = 10, startDelayMin = 0))
         rig.responder.onEvent(started)

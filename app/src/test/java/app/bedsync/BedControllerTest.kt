@@ -227,6 +227,20 @@ class BedControllerTest {
     }
 
     @Test
+    fun aPressWaitsUntilAnAutomaticTapHasSentItsStop() = runTest {
+        val rig = Rig(this, synced = false, selection = Selection.RIGHT)
+        rig.controller.tapOn(Side.RIGHT, Position.ANTI_SNORE.recall)
+        advanceTimeBy(50)
+        assertFalse(rig.controller.startHold(Motor.HEAD.up, "Head up"))
+        settle()
+        assertTrue(rig.controller.startHold(Motor.HEAD.up, "Head up"))
+        runCurrent()
+        rig.controller.endHold()
+        settle()
+        assertEquals(listOf(0x46, STOP, 0x24, STOP), rig.right.sent.map { it.second })
+    }
+
+    @Test
     fun anAutomaticMoveRunsForItsDurationOnItsBedOnly() = runTest {
         val rig = Rig(this, synced = true, selection = Selection.BOTH)
         val result = async { rig.controller.moveOn(Side.RIGHT, Motor.HEAD.up, "Snore response", 400) }

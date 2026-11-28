@@ -66,6 +66,9 @@ class BedController(
 
     private class Press(val position: Position, override val targets: Set<Side>, override val job: Job) : Gesture
 
+    /** An automatic one-press command, until its STOP is sent. */
+    private class Tap(override val targets: Set<Side>, override val job: Job) : Gesture
+
     /** The press in progress. Like the vendor app, a second press is ignored until it ends. */
     private var gesture: Gesture? = null
 
@@ -78,7 +81,7 @@ class BedController(
         when (val current = gesture) {
             is Hold -> endHold()
             is Press -> cancelPosition(current.position)
-            null -> Unit
+            is Tap, null -> Unit
         }
         _synced.value = on
     }
@@ -126,11 +129,18 @@ class BedController(
         if (gesture != null) return AutoResult.BUSY
         if (ports[side]?.state?.value?.status != LinkStatus.CONNECTED) return AutoResult.NOT_CONNECTED
         val target = setOf(side)
-        scope.launch {
-            send(target, code, WriteKind.NORMAL)
-            delay(Timing.TAP_RELEASE_MS)
-            sendStop(target)
+        // Held as a gesture until its STOP is out, so that STOP can't cut short a press made meanwhile.
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                send(target, code, WriteKind.NORMAL)
+                delay(Timing.TAP_RELEASE_MS)
+                sendStop(target)
+            } finally {
+                if (gesture?.job === coroutineContext.job) gesture = null
+            }
         }
+        gesture = Tap(target, job)
+        job.start()
         return AutoResult.DONE
     }
 
