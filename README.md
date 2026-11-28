@@ -144,5 +144,13 @@ app/src/test/                controller, protocol, snore and screenshot tests
 
 ## Licences
 
-`app/src/main/assets/yamnet.tflite` is Google's YAMNet model, from MediaPipe's model library,
-under the Apache License 2.0. TensorFlow Lite is also under the Apache License 2.0.
+Bed Sync is under the MIT License: see [LICENSE](LICENSE).
+
+It includes work under other licences, which keep them:
+
+- `app/src/main/assets/yamnet.tflite` is Google's YAMNet model, from MediaPipe's model library,
+  under the Apache License 2.0. A copy of that licence,
+  [`LICENSE-yamnet.txt`](app/src/main/assets/LICENSE-yamnet.txt), sits beside it and ships in the
+  APK with it.
+- TensorFlow Lite, AndroidX, Jetpack Compose and Kotlin's libraries come from Maven under the
+  Apache License 2.0.
