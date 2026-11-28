@@ -97,11 +97,16 @@ jobs:
 
       - name: Check the APK is signed with the release key
         run: |
+          set -o pipefail
           apk=app/build/outputs/apk/release/app-release.apk
           apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
-          digest=$("$apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
-          if [ "$digest" != "$EXPECTED_CERT_SHA256" ]; then
-            echo "::error::The APK is signed with certificate $digest, not the release key $EXPECTED_CERT_SHA256."
+          certs=$("$apksigner" verify --print-certs "$apk")
+          echo "$certs"
+          # The label before the digest depends on the build-tools version: "Signer #1 certificate
+          # SHA-256 digest: X" in older ones, "V2 Signer: certificate SHA-256 digest: X" in newer.
+          digests=$({ grep -i 'certificate SHA-256 digest:' <<< "$certs" || true; } | awk '{print $NF}' | sort -u)
+          if [ "$digests" != "$EXPECTED_CERT_SHA256" ]; then
+            echo "::error::The APK is signed with '$(echo $digests)', not the release key $EXPECTED_CERT_SHA256."
             exit 1
           fi
           name="BedSync-${{ steps.version.outputs.name }}.apk"
