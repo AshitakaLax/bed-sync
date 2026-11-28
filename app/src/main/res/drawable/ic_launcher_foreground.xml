@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Two beds side by side, seen from above, joined by a link. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Frames -->
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M33,30h15a4,4 0,0 1,4 4v40a4,4 0,0 1,-4 4h-15a4,4 0,0 1,-4 -4v-40a4,4 0,0 1,4 -4z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M60,30h15a4,4 0,0 1,4 4v40a4,4 0,0 1,-4 4h-15a4,4 0,0 1,-4 -4v-40a4,4 0,0 1,4 -4z" />
+    <!-- Pillows -->
+    <path android:fillColor="#FFC9D6FF"
+        android:pathData="M35,34h11a2,2 0,0 1,2 2v4a2,2 0,0 1,-2 2h-11a2,2 0,0 1,-2 -2v-4a2,2 0,0 1,2 -2z" />
+    <path android:fillColor="#FFC9D6FF"
+        android:pathData="M62,34h11a2,2 0,0 1,2 2v4a2,2 0,0 1,-2 2h-11a2,2 0,0 1,-2 -2v-4a2,2 0,0 1,2 -2z" />
+    <!-- Blankets -->
+    <path android:fillColor="#FF8EA8FF"
+        android:pathData="M29,50h23v24a4,4 0,0 1,-4 4h-15a4,4 0,0 1,-4 -4z" />
+    <path android:fillColor="#FF8EA8FF"
+        android:pathData="M56,50h23v24a4,4 0,0 1,-4 4h-15a4,4 0,0 1,-4 -4z" />
+    <!-- Link between the beds -->
+    <path android:fillColor="#FF5EEAD4"
+        android:pathData="M54,56m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0" />
+    <path android:fillColor="#FF2C3D7A"
+        android:pathData="M51,55h6v2h-6z" />
+</vector>

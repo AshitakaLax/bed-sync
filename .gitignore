@@ -1,0 +1,12 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+
+# The release signing key and its passwords stay out of git.
+*.jks
+*.keystore
+signing/keystore.properties
