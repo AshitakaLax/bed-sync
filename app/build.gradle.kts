@@ -21,8 +21,9 @@ android {
         applicationId = "app.bedsync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        // The release workflow passes both, worked out from the tag (v1.2.3 -> 1.2.3, 10203).
+        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 1
+        versionName = (project.findProperty("versionName") as String?) ?: "1.0"
     }
 
     signingConfigs {

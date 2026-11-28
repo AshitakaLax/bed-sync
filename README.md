@@ -46,6 +46,19 @@ The signing key is not in this repository. Put `bedsync-release.jks` and `keysto
 release is signed with the local debug key. Android only installs an update over the app when both
 are signed with the same key, so a build signed with another key must replace the app instead.
 
+## Releases
+
+Publishing a release on GitHub builds the signed APK and attaches it to the release, with its
+SHA-256 checksum ([release.yml](.github/workflows/release.yml)). Tag the release like `v1.1` or
+`v1.1.2`: the version the app shows and its version code come from the tag, so each release
+installs as an update over the one before.
+
+To create a release without the web form, run **Release APK** from the Actions tab with a tag: the
+workflow creates the release once the APK is built.
+
+The workflow signs with the release key, which it reads from two repository secrets (see
+[signing/README.md](signing/README.md)). It refuses to publish an APK signed with any other key.
+
 ## How it talks to the beds
 
 The protocol is the one the SVEN & SON app (`com.richmat.svenson` 2.0.1) uses:

@@ -1,0 +1,130 @@
+name: Release APK
+
+# Builds the signed APK and attaches it to a GitHub release.
+#
+# Either publish a release on GitHub with a tag such as v1.1, or run this workflow by hand
+# (Actions > Release APK > Run workflow) with a tag: it then creates the release itself.
+# The signing key comes from two repository secrets; see signing/README.md.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to release, such as v1.1. Made from the default branch if it doesn't exist yet."
+        required: true
+      notes:
+        description: "Release notes, used only when this run creates the release"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || inputs.tag }}
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+  # The certificate the app has been signed with since 1.0. An APK signed with any other key can't
+  # be installed over it, so the workflow refuses to publish one.
+  EXPECTED_CERT_SHA256: 9190f2b81cb2f7baa061a45f72394bd36966024f91e48b874a86ff68dab8b72a
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Work out the version from the tag
+        id: version
+        run: |
+          if [[ ! "$TAG" =~ ^v?([0-9]+)(\.([0-9]+))?(\.([0-9]+))?$ ]]; then
+            echo "::error::'$TAG' isn't a version tag. Use one like v1.2 or v1.2.3."
+            exit 1
+          fi
+          major=${BASH_REMATCH[1]}
+          minor=${BASH_REMATCH[3]:-0}
+          patch=${BASH_REMATCH[5]:-0}
+          if (( minor > 99 || patch > 99 )); then
+            echo "::error::Minor and patch numbers go up to 99."
+            exit 1
+          fi
+          # Android installs an update only over a lower version code; this one grows with the tag.
+          echo "name=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "code=$(( major * 10000 + minor * 100 + patch ))" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+
+      - name: Build the tag's commit if the tag already exists
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null; then
+            git fetch --depth=1 origin "refs/tags/$TAG:refs/tags/$TAG"
+            git checkout --detach "refs/tags/$TAG"
+          fi
+
+      - name: Restore the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.BEDSYNC_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.BEDSYNC_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::The signing key is missing. Add the BEDSYNC_KEYSTORE_BASE64 and BEDSYNC_KEYSTORE_PASSWORD repository secrets (see signing/README.md), then run this workflow again."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > signing/bedsync-release.jks
+          {
+            echo "storeFile=signing/bedsync-release.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=bedsync"
+            echo "keyPassword=$KEYSTORE_PASSWORD"
+          } > signing/keystore.properties
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Test and build
+        run: >
+          ./gradlew --no-daemon
+          testDebugUnitTest --tests 'app.bedsync.ProtocolTest' --tests 'app.bedsync.BedControllerTest'
+          assembleRelease
+          -PversionName=${{ steps.version.outputs.name }}
+          -PversionCode=${{ steps.version.outputs.code }}
+
+      - name: Check the APK is signed with the release key
+        run: |
+          apk=app/build/outputs/apk/release/app-release.apk
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          digest=$("$apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          if [ "$digest" != "$EXPECTED_CERT_SHA256" ]; then
+            echo "::error::The APK is signed with certificate $digest, not the release key $EXPECTED_CERT_SHA256."
+            exit 1
+          fi
+          name="BedSync-${{ steps.version.outputs.name }}.apk"
+          cp "$apk" "$name"
+          sha256sum "$name" > "$name.sha256"
+
+      - name: Attach the APK to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NOTES: ${{ inputs.notes }}
+          VERSION: ${{ steps.version.outputs.name }}
+        run: |
+          files=("BedSync-$VERSION.apk" "BedSync-$VERSION.apk.sha256")
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+          else
+            gh release create "$TAG" "${files[@]}" \
+              --target "$(git rev-parse HEAD)" \
+              --title "Bed Sync $VERSION" \
+              --notes "${NOTES:-Bed Sync $VERSION}"
+          fi
+
+      - name: Remove the signing key
+        if: always()
+        run: rm -f signing/bedsync-release.jks signing/keystore.properties
