@@ -1,7 +1,9 @@
 package app.bedsync.ui
 
+import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -36,22 +38,44 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bedsync.ble.Permissions
 import app.bedsync.control.Side
 import app.bedsync.data.BedRepository
+import app.bedsync.snore.SnoreMonitor
 
-private enum class Screen { REMOTE, BEDS, LOG }
+private enum class Screen { REMOTE, BEDS, LOG, SNORE }
 
 @Composable
-fun BedSyncRoot(repository: BedRepository) {
+fun BedSyncRoot(repository: BedRepository, snore: SnoreMonitor) {
     val context = LocalContext.current
     var screen by rememberSaveable { mutableStateOf(Screen.REMOTE) }
     var choosing by remember { mutableStateOf<Side?>(null) }
     var granted by remember { mutableStateOf(Permissions.granted(context)) }
     var asked by rememberSaveable { mutableStateOf(false) }
+
+    // The microphone, and on Android 13 and later the notification that shows listening is on.
+    val listenPermissions = buildList {
+        add(Manifest.permission.RECORD_AUDIO)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
+    }.toTypedArray()
+    val listenLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (result[Manifest.permission.RECORD_AUDIO] == true) {
+            snore.start()
+        } else {
+            snore.onFailed("Bed Sync needs the microphone to hear snoring. Allow it in the app's settings.")
+        }
+    }
+    val startListening = {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            snore.start()
+        } else {
+            listenLauncher.launch(listenPermissions)
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         asked = true
@@ -91,6 +115,9 @@ fun BedSyncRoot(repository: BedRepository) {
         val features by repository.features.collectAsStateWithLifecycle()
         val bluetoothOn by repository.bluetoothOn.collectAsStateWithLifecycle()
         val states = mapOf(Side.LEFT to left, Side.RIGHT to right)
+        val live by snore.live.collectAsStateWithLifecycle()
+        val snoreSettings by snore.settings.collectAsStateWithLifecycle()
+        val nights by snore.nights.collectAsStateWithLifecycle()
 
         when (screen) {
             Screen.REMOTE -> RemoteScreen(
@@ -101,6 +128,20 @@ fun BedSyncRoot(repository: BedRepository) {
                 bluetoothOn = bluetoothOn,
                 onOpenBeds = { screen = Screen.BEDS },
                 onTurnOnBluetooth = { enableBluetooth.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) },
+                onOpenSnore = { screen = Screen.SNORE },
+                snoreListeningFor = slots.getValue(snoreSettings.side).name.takeIf { live.listening },
+            )
+            Screen.SNORE -> SnoreScreen(
+                live = live,
+                settings = snoreSettings,
+                nights = nights,
+                slots = slots,
+                states = states,
+                onBack = { screen = Screen.REMOTE },
+                onStart = startListening,
+                onStop = snore::stop,
+                onSettings = snore::updateSettings,
+                onClearHistory = snore::clearHistory,
             )
             Screen.BEDS -> BedsScreen(
                 slots = slots,

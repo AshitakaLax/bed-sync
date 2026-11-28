@@ -24,7 +24,12 @@ android {
         // The release workflow passes both, worked out from the tag (v1.2.3 -> 1.2.3, 10203).
         versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 1
         versionName = (project.findProperty("versionName") as String?) ?: "1.0"
+        // Phones, plus x86_64 for emulators and Chromebooks; TensorFlow Lite ships a library for each.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
+
+    // The snore model is memory-mapped straight from the APK, which needs it stored uncompressed.
+    androidResources { noCompress += "tflite" }
 
     signingConfigs {
         if (keystoreProps.isNotEmpty()) {
@@ -66,6 +71,8 @@ android {
                     test.systemProperty("robolectric.offline", "true")
                     test.systemProperty("robolectric.dependency.dir", dir)
                 }
+                // -PsnoreRecordings=<dir> runs the snore detector on real recordings (SnoreRecordingsTest).
+                (project.findProperty("snoreRecordings") as String?)?.let { test.systemProperty("snoreRecordings", it) }
             }
         }
     }
@@ -84,6 +91,7 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("org.tensorflow:tensorflow-lite:2.16.1")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")

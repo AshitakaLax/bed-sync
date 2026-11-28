@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bed
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.BluetoothDisabled
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -40,6 +41,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -93,6 +95,9 @@ fun RemoteScreen(
     bluetoothOn: Boolean,
     onOpenBeds: () -> Unit,
     onTurnOnBluetooth: () -> Unit,
+    onOpenSnore: () -> Unit = {},
+    /** The bed the snore response moves, while listening; null otherwise. */
+    snoreListeningFor: String? = null,
 ) {
     val synced by controller.synced.collectAsStateWithLifecycle()
     val selection by controller.selection.collectAsStateWithLifecycle()
@@ -116,6 +121,9 @@ fun RemoteScreen(
             TopAppBar(
                 title = { Text("Bed Sync", fontWeight = FontWeight.SemiBold) },
                 actions = {
+                    IconButton(onClick = onOpenSnore) {
+                        Icon(Icons.Rounded.Bedtime, contentDescription = "Snore response")
+                    }
                     TextButton(onClick = onOpenBeds) {
                         Icon(Icons.Rounded.Tune, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
@@ -152,6 +160,23 @@ fun RemoteScreen(
                     action = "Set up beds",
                     onAction = onOpenBeds,
                 )
+            }
+
+            if (snoreListeningFor != null) {
+                Card(
+                    onClick = onOpenSnore,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                ) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Bedtime, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            "Listening for snoring. Moves $snoreListeningFor.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
             }
 
             BedSelector(slots, states, selection, synced, moving, onSelect = controller::select)

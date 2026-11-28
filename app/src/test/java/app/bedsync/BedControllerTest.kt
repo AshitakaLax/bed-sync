@@ -11,6 +11,7 @@ import app.bedsync.protocol.Codes
 import app.bedsync.protocol.Motor
 import app.bedsync.protocol.Position
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -214,5 +215,53 @@ class BedControllerTest {
         rig.controller.endHold()
         settle()
         assertTrue(rig.left.sent.none { it.second == 0x26 || it.second == Codes.LIGHT })
+    }
+
+    @Test
+    fun anAutomaticPressMovesOnlyItsBedEvenWhenSynced() = runTest {
+        val rig = Rig(this, synced = true, selection = Selection.LEFT)
+        assertEquals(BedController.AutoResult.DONE, rig.controller.tapOn(Side.RIGHT, Position.ANTI_SNORE.recall))
+        settle()
+        assertEquals(listOf(0L to 0x46, 150L to STOP), rig.right.sent)
+        assertTrue(rig.left.sent.isEmpty())
+    }
+
+    @Test
+    fun anAutomaticMoveRunsForItsDurationOnItsBedOnly() = runTest {
+        val rig = Rig(this, synced = true, selection = Selection.BOTH)
+        val result = async { rig.controller.moveOn(Side.RIGHT, Motor.HEAD.up, "Snore response", 400) }
+        settle()
+        assertEquals(BedController.AutoResult.DONE, result.await())
+        assertEquals(listOf(0L to 0x24, 150L to 0x24, 300L to 0x24, 450L to STOP), rig.right.sent)
+        assertTrue(rig.left.sent.isEmpty())
+    }
+
+    @Test
+    fun anAutomaticMoveWaitsForTheUser() = runTest {
+        val rig = Rig(this, synced = false, selection = Selection.RIGHT)
+        rig.controller.startHold(Motor.FEET.up, "Feet up")
+        assertEquals(BedController.AutoResult.BUSY, rig.controller.moveOn(Side.RIGHT, Motor.HEAD.up, "Snore response", 400))
+        assertEquals(BedController.AutoResult.BUSY, rig.controller.tapOn(Side.RIGHT, 0x46))
+        rig.controller.endHold()
+        settle()
+    }
+
+    @Test
+    fun stopInterruptsAnAutomaticMove() = runTest {
+        val rig = Rig(this, synced = false, selection = Selection.LEFT)
+        val result = async { rig.controller.moveOn(Side.RIGHT, Motor.HEAD.up, "Snore response", 4_000) }
+        advanceTimeBy(500)
+        rig.controller.stopAll()
+        settle()
+        assertEquals(BedController.AutoResult.INTERRUPTED, result.await())
+        assertEquals(STOP, rig.right.sent.last().second)
+        assertTrue(rig.right.sent.none { it.first > 600 && it.second == 0x24 })
+    }
+
+    @Test
+    fun anAutomaticMoveNeedsItsBedConnected() = runTest {
+        val rig = Rig(this, synced = false, selection = Selection.LEFT, rightConnected = false)
+        assertEquals(BedController.AutoResult.NOT_CONNECTED, rig.controller.tapOn(Side.RIGHT, 0x46))
+        assertEquals(BedController.AutoResult.NOT_CONNECTED, rig.controller.moveOn(Side.RIGHT, 0x24, "Snore response", 400))
     }
 }

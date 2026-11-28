@@ -93,6 +93,11 @@ class BedController(
     fun startHold(code: Int, label: String): Boolean {
         if (gesture != null) return false
         val targets = checkTargets() ?: return false
+        beginHold(code, label, targets)
+        return true
+    }
+
+    private fun beginHold(code: Int, label: String, targets: Set<Side>): Hold {
         _moving.value = Moving(label, targets)
         val job = scope.launch(start = CoroutineStart.LAZY) {
             val problem = repeatUntilProblem(code, targets)
@@ -104,9 +109,45 @@ class BedController(
             sendStop(targets)
             _messages.tryEmit(problem)
         }
-        gesture = Hold(targets, job)
+        val hold = Hold(targets, job)
+        gesture = hold
         job.start()
-        return true
+        return hold
+    }
+
+    /** How a move made without a button press went. */
+    enum class AutoResult { DONE, BUSY, NOT_CONNECTED, INTERRUPTED }
+
+    /**
+     * Sends a one-press command to [side] alone, whatever the selection and sync say: an automatic
+     * response such as the snore response moves only the bed it is meant for.
+     */
+    fun tapOn(side: Side, code: Int): AutoResult {
+        if (gesture != null) return AutoResult.BUSY
+        if (ports[side]?.state?.value?.status != LinkStatus.CONNECTED) return AutoResult.NOT_CONNECTED
+        val target = setOf(side)
+        scope.launch {
+            send(target, code, WriteKind.NORMAL)
+            delay(Timing.TAP_RELEASE_MS)
+            sendStop(target)
+        }
+        return AutoResult.DONE
+    }
+
+    /** Runs a motor on [side] alone for [durationMs], then stops it, like holding its button that long. */
+    suspend fun moveOn(side: Side, code: Int, label: String, durationMs: Long): AutoResult {
+        if (gesture != null) return AutoResult.BUSY
+        if (ports[side]?.state?.value?.status != LinkStatus.CONNECTED) return AutoResult.NOT_CONNECTED
+        val hold = beginHold(code, label, setOf(side))
+        var intact = false
+        try {
+            delay(durationMs)
+            // STOP, a lost connection or the time limit would already have ended it.
+            intact = gesture === hold
+        } finally {
+            if (gesture === hold) endHold()
+        }
+        return if (intact) AutoResult.DONE else AutoResult.INTERRUPTED
     }
 
     /** Ends a motor press: waits briefly, then sends STOP, as the vendor app does. */
