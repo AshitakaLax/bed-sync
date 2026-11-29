@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_description">Flat, Zero G, the light and STOP, without opening the app</string>
+    <string name="widget_flat">Flat</string>
+    <string name="widget_zero_g">Zero G</string>
+    <string name="widget_light">Light</string>
+    <string name="widget_stop">STOP</string>
+
+    <string name="tile_flat">Bed flat</string>
+    <string name="tile_zero_g">Bed Zero G</string>
+    <string name="tile_anti_snore">Bed anti-snore</string>
+    <string name="tile_memory">Bed memory</string>
+    <string name="tile_light">Bed light</string>
+    <string name="tile_stop">Stop beds</string>
+
+    <style name="WidgetButton">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">44dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:background">@drawable/widget_button</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">0dp</item>
+        <item name="android:padding">0dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">#FFE4E7F2</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+</resources>

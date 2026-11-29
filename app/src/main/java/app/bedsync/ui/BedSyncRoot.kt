@@ -1,7 +1,9 @@
 package app.bedsync.ui
 
 import android.Manifest
+import android.appwidget.AppWidgetManager
 import android.bluetooth.BluetoothAdapter
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -45,6 +47,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bedsync.ble.Permissions
 import app.bedsync.control.Side
 import app.bedsync.data.BedRepository
+import app.bedsync.quick.BedWidget
+import app.bedsync.quick.QuickTiles
 import app.bedsync.snore.SnoreMonitor
 
 private enum class Screen { REMOTE, BEDS, LOG, SNORE }
@@ -155,6 +159,14 @@ fun BedSyncRoot(repository: BedRepository, snore: SnoreMonitor) {
                 onSwap = repository::swap,
                 onFeatures = repository::setFeatures,
                 onOpenLog = { screen = Screen.LOG },
+                onAddWidget = AppWidgetManager.getInstance(context)
+                    ?.takeIf { it.isRequestPinAppWidgetSupported }
+                    ?.let { manager -> { manager.requestPinAppWidget(ComponentName(context, BedWidget::class.java), null, null) } },
+                onAddTile = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    { action -> QuickTiles.requestAdd(context, action) }
+                } else {
+                    null
+                },
             )
             Screen.LOG -> LogScreen(repository.log, onBack = { screen = Screen.BEDS })
         }

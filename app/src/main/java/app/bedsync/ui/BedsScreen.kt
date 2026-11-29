@@ -4,6 +4,8 @@ import android.os.Build
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,12 +23,15 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bed
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -69,6 +74,7 @@ import app.bedsync.control.Side
 import app.bedsync.data.BedRepository
 import app.bedsync.data.BedSlot
 import app.bedsync.data.Features
+import app.bedsync.quick.QuickAction
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -85,6 +91,10 @@ fun BedsScreen(
     onSwap: () -> Unit,
     onFeatures: (Features) -> Unit,
     onOpenLog: () -> Unit,
+    /** Null where the launcher can't pin a widget for the app. */
+    onAddWidget: (() -> Unit)? = null,
+    /** Null before Android 13, which can't add a tile for the app. */
+    onAddTile: ((QuickAction) -> Unit)? = null,
 ) {
     var renaming by remember { mutableStateOf<Side?>(null) }
     Scaffold(
@@ -127,6 +137,7 @@ fun BedsScreen(
                 Spacer(Modifier.width(8.dp))
                 Text("Swap left and right")
             }
+            QuickControlsCard(onAddWidget, onAddTile)
             FeaturesCard(features, onFeatures)
             TipsCard()
             TextButton(onClick = onOpenLog, modifier = Modifier.align(Alignment.CenterHorizontally)) {
@@ -187,6 +198,51 @@ private fun BedSlotCard(
                     if (state.status != LinkStatus.CONNECTED) TextButton(onClick = onReconnect) { Text("Retry") }
                     TextButton(onClick = onForget) { Text("Forget") }
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun QuickControlsCard(onAddWidget: (() -> Unit)?, onAddTile: ((QuickAction) -> Unit)?) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Quick controls", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Move the beds without opening the app, even from the lock screen. Tiles and the widget move the beds " +
+                    "the remote has selected, with Sync as it is set; STOP stops both.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (onAddWidget != null) {
+                OutlinedButton(onClick = onAddWidget, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.Widgets, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Add the widget to the home screen")
+                }
+            } else {
+                Text(
+                    "To add the widget, touch and hold the home screen, tap Widgets, and find Bed Sync.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            Text("Quick Settings tiles", style = MaterialTheme.typography.labelLarge)
+            if (onAddTile != null) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    QuickAction.entries.forEach { action ->
+                        AssistChip(
+                            onClick = { onAddTile(action) },
+                            label = { Text(action.label) },
+                            leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        )
+                    }
+                }
+            } else {
+                Text(
+                    "Swipe down twice from the top of the screen, tap the pencil, and drag the Bed Sync tiles into place.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             }
         }
     }

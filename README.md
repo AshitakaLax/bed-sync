@@ -25,8 +25,27 @@ Android 8.0 or later with Bluetooth Low Energy is required.
   Zero G, Anti-snore or Memory.
 - **STOP** stops both beds, whatever is selected.
 
-When a command is meant for both beds, both must be connected, or nothing moves. This keeps synced
-beds level. If one bed drops out during a move, both stop.
+A command goes to all its beds or to none, so synced beds stay level. A button pressed while a bed
+is still connecting shows a spinner and runs as soon as the bed is ready, for up to 10 seconds; let
+go of a move first and it never starts. A bed that can't be reached is refused at once, with the
+reason. If one bed drops out during a move, both stop.
+
+## Quick controls
+
+Move the beds without opening the app, even from the lock screen:
+
+- **Quick Settings tiles**: Flat, Zero G, Anti-snore, Memory, Light and Stop. Each shows which
+  beds it moves.
+- **Home-screen widget**: Flat, Zero G, Light and STOP, with a line saying which beds they move
+  and how the last press went.
+
+They move the beds the remote has selected, with Sync as it is set; Stop stops both. Add them from
+**Beds > Quick controls** (the widget on Android 8 and later, tiles on Android 13 and later), or
+from the launcher's widget list and the Quick Settings editor.
+
+Each press connects to the beds, sends the action, and lets go of them about 8 seconds after the
+last press, so a STOP right after still lands quickly. Android needs a short foreground service for
+that; when it finishes within 10 seconds, Android 12 and later show no notification.
 
 Sync copies commands sent from this app. The handheld remote talks to the bed directly, and the bed
 does not report those moves over Bluetooth, so they cannot be copied.
@@ -138,8 +157,9 @@ app/src/main/java/app/bedsync/
   snore/SnoreLog.kt          the snore tracker's records and file
   snore/SnoreService.kt      the microphone, through the night, in a foreground service
   snore/SnoreMonitor.kt      ties the service, responder, tracker and settings together
+  quick/                     Quick Settings tiles, the widget, and the service that runs their presses
   ui/                        Compose screens
-app/src/test/                controller, protocol, snore and screenshot tests
+app/src/test/                controller, protocol, snore, quick-action and screenshot tests
 ```
 
 ## Licences

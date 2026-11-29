@@ -31,4 +31,7 @@ interface BedPort {
 
     /** Queues a command for the bed. Returns false when the bed is not connected. */
     fun sendCode(code: Int, kind: WriteKind): Boolean
+
+    /** Someone is waiting on this bed: if it is between connection attempts, try again now. */
+    fun wake() {}
 }
