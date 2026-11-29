@@ -39,9 +39,10 @@ Move the beds without opening the app, even from the lock screen:
 - **Home-screen widget**: Flat, Zero G, Light and STOP, with a line saying which beds they move
   and how the last press went.
 
-They move the beds the remote has selected, with Sync as it is set; Stop stops both. Add them from
-**Beds > Quick controls** (the widget on Android 8 and later, tiles on Android 13 and later), or
-from the launcher's widget list and the Quick Settings editor.
+They move the beds the remote has selected, with Sync as it is set, and go to all those beds or to
+none. Stop stops both, and never waits: a bed that is connected stops at once, and the other as
+soon as it connects. Add them from **Beds > Quick controls** (the widget on Android 8 and later,
+tiles on Android 13 and later), or from the launcher's widget list and the Quick Settings editor.
 
 Each press connects to the beds, sends the action, and lets go of them about 8 seconds after the
 last press, so a STOP right after still lands quickly. Android needs a short foreground service for
@@ -157,7 +158,7 @@ app/src/main/java/app/bedsync/
   snore/SnoreLog.kt          the snore tracker's records and file
   snore/SnoreService.kt      the microphone, through the night, in a foreground service
   snore/SnoreMonitor.kt      ties the service, responder, tracker and settings together
-  quick/                     Quick Settings tiles, the widget, and the service that runs their presses
+  quick/                     Quick Settings tiles, the widget, and the service and runner for their presses
   ui/                        Compose screens
 app/src/test/                controller, protocol, snore, quick-action and screenshot tests
 ```

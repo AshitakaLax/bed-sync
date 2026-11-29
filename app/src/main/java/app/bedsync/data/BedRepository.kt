@@ -14,11 +14,9 @@ import app.bedsync.control.BedController
 import app.bedsync.control.LinkStatus
 import app.bedsync.control.Side
 import app.bedsync.quick.QuickAction
+import app.bedsync.quick.QuickActionRunner
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -130,8 +128,9 @@ class BedRepository(private val context: Context) {
 
     /**
      * Runs a tile's or the widget's action, with the app on screen or not: connects the beds it
-     * needs, sends it the way the remote would, and keeps those beds connected for follow-up presses
-     * until [endQuickActions]. Returns null when it was sent, or why it wasn't.
+     * needs, sends it the way the remote would (STOP without waiting; see [QuickActionRunner]), and
+     * keeps those beds connected for follow-up presses until [endQuickActions]. Returns null when it
+     * was sent, or why it wasn't.
      */
     suspend fun runQuickAction(action: QuickAction): String? {
         val targets = quickTargets(action)
@@ -140,14 +139,8 @@ class BedRepository(private val context: Context) {
             return "Choose your ${it.defaultName.lowercase(Locale.ROOT)} in Bed Sync first."
         }
         targets.forEach { keepConnected(it, QUICK) }
-        val unreachable = coroutineScope {
-            targets.map { side -> async { side.takeUnless { awaitConnected(side, QUICK_CONNECT_MS) } } }.awaitAll().filterNotNull()
-        }
-        unreachable.firstOrNull()?.let { return "${_slots.value.getValue(it).name} isn't reachable." }
-        if (!action.perform(controller)) return "The beds are busy. Try again in a moment."
-        // Let the command and its STOP go out before anyone lets go of the connection.
-        delay(QUICK_SEND_MS)
-        return null
+        return QuickActionRunner(controller, { awaitConnected(it, QUICK_CONNECT_MS) }, { _slots.value.getValue(it).name })
+            .run(action, targets)
     }
 
     /** Lets go of the beds that tiles and the widget kept connected. */
@@ -255,6 +248,5 @@ class BedRepository(private val context: Context) {
         const val DISCONNECT_AFTER_MS = 30_000L
         const val QUICK = "quick"
         const val QUICK_CONNECT_MS = 15_000L
-        const val QUICK_SEND_MS = 1_000L
     }
 }
