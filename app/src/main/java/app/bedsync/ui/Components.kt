@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -77,6 +79,7 @@ fun HoldButton(
     onPress: () -> Boolean,
     onRelease: () -> Unit,
     modifier: Modifier = Modifier,
+    waiting: Boolean = false,
 ) {
     val haptic = LocalHapticFeedback.current
     var pressed by remember { mutableStateOf(false) }
@@ -101,7 +104,7 @@ fun HoldButton(
             ),
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(36.dp))
+            if (waiting) Connecting(28.dp) else Icon(icon, contentDescription = null, modifier = Modifier.size(36.dp))
         }
     }
 }
@@ -120,6 +123,7 @@ fun PositionButton(
     onRelease: () -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    waiting: Boolean = false,
 ) {
     var pressed by remember { mutableStateOf(false) }
     val press by rememberUpdatedState(onPress)
@@ -158,7 +162,12 @@ fun PositionButton(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                if (canSave) {
+                if (waiting) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Connecting(12.dp)
+                        Text("Connecting…", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                    }
+                } else if (canSave) {
                     Text(
                         text = when {
                             saved -> "Saved"
@@ -182,6 +191,7 @@ fun TapButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
+    waiting: Boolean = false,
 ) {
     Surface(
         onClick = onClick,
@@ -194,10 +204,20 @@ fun TapButton(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
+            if (waiting) {
+                Connecting(18.dp)
+            } else if (icon != null) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
+            }
             Text(label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
         }
     }
+}
+
+/** Shown on a button whose press is waiting for its bed to connect. */
+@Composable
+private fun Connecting(size: androidx.compose.ui.unit.Dp) {
+    CircularProgressIndicator(Modifier.size(size), strokeWidth = 2.dp, color = LocalContentColor.current)
 }
 
 @Composable

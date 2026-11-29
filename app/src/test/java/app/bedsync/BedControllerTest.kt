@@ -51,8 +51,22 @@ class BedControllerTest {
             return true
         }
 
+        var wakes = 0
+
+        override fun wake() {
+            wakes++
+        }
+
         fun disconnect() {
             state.value = LinkState(LinkStatus.RETRYING)
+        }
+
+        fun connecting() {
+            state.value = LinkState(LinkStatus.CONNECTING)
+        }
+
+        fun connect() {
+            state.value = LinkState(LinkStatus.CONNECTED)
         }
     }
 
@@ -277,5 +291,119 @@ class BedControllerTest {
         val rig = Rig(this, synced = false, selection = Selection.LEFT, rightConnected = false)
         assertEquals(BedController.AutoResult.NOT_CONNECTED, rig.controller.tapOn(Side.RIGHT, 0x46))
         assertEquals(BedController.AutoResult.NOT_CONNECTED, rig.controller.moveOn(Side.RIGHT, 0x24, "Snore response", 400))
+    }
+
+    // Presses made while a bed is still connecting.
+
+    @Test
+    fun aTapWaitsForItsBedToConnect() = runTest {
+        val rig = Rig(this, synced = false, selection = Selection.RIGHT)
+        rig.right.connecting()
+        assertTrue(rig.controller.tap(Codes.LIGHT, "Light"))
+        assertEquals("Light", rig.controller.waitingFor.value)
+        advanceTimeBy(2_000)
+        rig.right.connect()
+        settle()
+        assertEquals(listOf(2_000L to Codes.LIGHT, 2_150L to STOP), rig.right.sent)
+        assertEquals(null, rig.controller.waitingFor.value)
+        assertTrue(rig.messages.isEmpty())
+    }
+
+    @Test
+    fun aHoldStillHeldWhenItsBedConnectsStartsMoving() = runTest {
+        val rig = Rig(this, synced = false, selection = Selection.RIGHT)
+        rig.right.connecting()
+        assertTrue(rig.controller.startHold(Motor.HEAD.up, "Head up"))
+        advanceTimeBy(1_000)
+        rig.right.connect()
+        advanceTimeBy(400)
+        rig.controller.endHold()
+        settle()
+        assertEquals(listOf(1_000L to 0x24, 1_150L to 0x24, 1_300L to 0x24, 1_450L to STOP), rig.right.sent)
+    }
+
+    @Test
+    fun aHoldLetGoBeforeItsBedConnectsNeverMoves() = runTest {
+        val rig = Rig(this, synced = false, selection = Selection.RIGHT)
+        rig.right.connecting()
+        rig.controller.startHold(Motor.HEAD.up, "Head up")
+        advanceTimeBy(500)
+        rig.controller.endHold()
+        assertEquals(null, rig.controller.waitingFor.value)
+        rig.right.connect()
+        settle()
+        assertTrue(rig.right.sent.isEmpty())
+    }
+
+    @Test
+    fun aQuickPositionTapRecallsOnceConnected() = runTest {
+        val rig = Rig(this, synced = false, selection = Selection.RIGHT)
+        rig.right.connecting()
+        rig.controller.pressPosition(Position.ZERO_G)
+        advanceTimeBy(200)
+        rig.controller.releasePosition(Position.ZERO_G)
+        advanceTimeBy(800)
+        rig.right.connect()
+        settle()
+        assertEquals(listOf(1_000L to 0x45, 1_150L to STOP), rig.right.sent)
+        assertEquals(null, rig.controller.saveProgress.value)
+    }
+
+    @Test
+    fun aPositionHeldThroughConnectingStartsItsSave() = runTest {
+        val rig = Rig(this, synced = false, selection = Selection.RIGHT)
+        rig.right.connecting()
+        rig.controller.pressPosition(Position.MEMORY)
+        advanceTimeBy(1_000)
+        rig.right.connect()
+        advanceTimeBy(3_100)
+        assertTrue(rig.controller.saveProgress.value!!.saved)
+        rig.controller.releasePosition(Position.MEMORY)
+        settle()
+        assertEquals(listOf(4_000L to 0x2B, 4_250L to STOP), rig.right.sent)
+    }
+
+    @Test
+    fun aBedThatNeverConnectsIsReportedAfterTenSeconds() = runTest {
+        val rig = Rig(this, synced = true, selection = Selection.LEFT)
+        rig.right.connecting()
+        assertTrue(rig.controller.tap(Codes.LIGHT, "Light"))
+        advanceTimeBy(BedController.CONNECT_WAIT_MS + 1)
+        runCurrent()
+        assertTrue(rig.left.sent.isEmpty())
+        assertEquals(listOf("Sync is on, so both beds need to be connected. Right bed didn't connect in time. Try again in a moment."), rig.messages)
+        assertEquals(null, rig.controller.waitingFor.value)
+    }
+
+    @Test
+    fun aBedBetweenRetriesIsWokenAndOthersAreRefusedMeanwhile() = runTest {
+        val rig = Rig(this, synced = false, selection = Selection.RIGHT)
+        rig.right.disconnect()
+        assertTrue(rig.controller.tap(Codes.LIGHT, "Light"))
+        assertEquals(1, rig.right.wakes)
+        assertFalse(rig.controller.startHold(Motor.HEAD.up, "Head up"))
+        assertEquals(BedController.AutoResult.BUSY, rig.controller.tapOn(Side.LEFT, 0x46))
+        rig.right.connect()
+        settle()
+        assertEquals(Codes.LIGHT, rig.right.sent.first().second)
+    }
+
+    @Test
+    fun stopCancelsAPressWaitingToConnect() = runTest {
+        val rig = Rig(this, synced = false, selection = Selection.RIGHT)
+        rig.right.connecting()
+        rig.controller.tap(Codes.LIGHT, "Light")
+        rig.controller.stopAll()
+        rig.right.connect()
+        settle()
+        assertTrue(rig.right.sent.none { it.second == Codes.LIGHT })
+    }
+
+    @Test
+    fun aBedThatIsOffIsRefusedAtOnceWithTheReason() = runTest {
+        val rig = Rig(this, synced = false, selection = Selection.RIGHT)
+        rig.right.state.value = LinkState(LinkStatus.OFF, "Bluetooth is off")
+        assertFalse(rig.controller.tap(Codes.LIGHT, "Light"))
+        assertEquals(listOf("Right bed isn't connected (Bluetooth is off)."), rig.messages)
     }
 }

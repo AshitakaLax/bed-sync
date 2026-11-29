@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The home-screen widget. RemoteViews allows only simple views, so this is plain XML. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:gravity="center_vertical"
+    android:orientation="vertical"
+    android:padding="10dp">
+
+    <TextView
+        android:id="@+id/widget_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp"
+        android:singleLine="true"
+        android:text="@string/app_name"
+        android:textColor="#FFB4BAD0"
+        android:textSize="12sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/widget_flat"
+            style="@style/WidgetButton"
+            android:text="@string/widget_flat" />
+
+        <Button
+            android:id="@+id/widget_zero_g"
+            style="@style/WidgetButton"
+            android:layout_marginStart="6dp"
+            android:text="@string/widget_zero_g" />
+
+        <Button
+            android:id="@+id/widget_light"
+            style="@style/WidgetButton"
+            android:layout_marginStart="6dp"
+            android:text="@string/widget_light" />
+
+        <Button
+            android:id="@+id/widget_stop"
+            style="@style/WidgetButton"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/widget_button_stop"
+            android:text="@string/widget_stop"
+            android:textStyle="bold" />
+    </LinearLayout>
+</LinearLayout>

@@ -103,6 +103,7 @@ fun RemoteScreen(
     val selection by controller.selection.collectAsStateWithLifecycle()
     val moving by controller.moving.collectAsStateWithLifecycle()
     val save by controller.saveProgress.collectAsStateWithLifecycle()
+    val waitingFor by controller.waitingFor.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val haptic = LocalHapticFeedback.current
 
@@ -186,7 +187,7 @@ fun RemoteScreen(
             Motor.entries
                 .filter { it != Motor.PILLOW || features.pillow }
                 .filter { it != Motor.LUMBAR || features.lumbar }
-                .forEach { motor -> MotorRow(motor, controller) }
+                .forEach { motor -> MotorRow(motor, controller, waitingFor) }
 
             SectionHeader("Positions", "Tap to go there. Hold for 3 seconds to save where the bed is now.")
             Position.entries.chunked(2).forEach { pair ->
@@ -202,6 +203,7 @@ fun RemoteScreen(
                             onRelease = { controller.releasePosition(position) },
                             onCancel = { controller.cancelPosition(position) },
                             modifier = Modifier.weight(1f),
+                            waiting = waitingFor == position.label,
                         )
                     }
                 }
@@ -210,21 +212,21 @@ fun RemoteScreen(
             if (features.massage) {
                 SectionHeader("Massage")
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TapButton("Head", { controller.tap(Codes.MASSAGE_HEAD, "Head massage") }, Modifier.weight(1f), Icons.Rounded.Spa)
-                    TapButton("Foot", { controller.tap(Codes.MASSAGE_FOOT, "Foot massage") }, Modifier.weight(1f), Icons.Rounded.Spa)
-                    TapButton("Mode", { controller.tap(Codes.MASSAGE_MODE, "Massage mode") }, Modifier.weight(1f))
+                    TapButton("Head", { controller.tap(Codes.MASSAGE_HEAD, "Head massage") }, Modifier.weight(1f), Icons.Rounded.Spa, waitingFor == "Head massage")
+                    TapButton("Foot", { controller.tap(Codes.MASSAGE_FOOT, "Foot massage") }, Modifier.weight(1f), Icons.Rounded.Spa, waitingFor == "Foot massage")
+                    TapButton("Mode", { controller.tap(Codes.MASSAGE_MODE, "Massage mode") }, Modifier.weight(1f), waiting = waitingFor == "Massage mode")
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TapButton("Timer / off", { controller.tap(Codes.MASSAGE_TIMER_ALL_OFF, "Massage timer") }, Modifier.weight(1.4f))
-                    TapButton("10 min", { controller.tap(Codes.MASSAGE_10_MIN, "10 minutes") }, Modifier.weight(1f))
-                    TapButton("20 min", { controller.tap(Codes.MASSAGE_20_MIN, "20 minutes") }, Modifier.weight(1f))
-                    TapButton("30 min", { controller.tap(Codes.MASSAGE_30_MIN, "30 minutes") }, Modifier.weight(1f))
+                    TapButton("Timer / off", { controller.tap(Codes.MASSAGE_TIMER_ALL_OFF, "Massage timer") }, Modifier.weight(1.4f), waiting = waitingFor == "Massage timer")
+                    TapButton("10 min", { controller.tap(Codes.MASSAGE_10_MIN, "10 minutes") }, Modifier.weight(1f), waiting = waitingFor == "10 minutes")
+                    TapButton("20 min", { controller.tap(Codes.MASSAGE_20_MIN, "20 minutes") }, Modifier.weight(1f), waiting = waitingFor == "20 minutes")
+                    TapButton("30 min", { controller.tap(Codes.MASSAGE_30_MIN, "30 minutes") }, Modifier.weight(1f), waiting = waitingFor == "30 minutes")
                 }
             }
 
             if (features.light) {
                 SectionHeader("Light")
-                TapButton("Under-bed light on / off", { controller.tap(Codes.LIGHT, "Light") }, Modifier.fillMaxWidth(), Icons.Rounded.Lightbulb)
+                TapButton("Under-bed light on / off", { controller.tap(Codes.LIGHT, "Light") }, Modifier.fillMaxWidth(), Icons.Rounded.Lightbulb, waitingFor == "Light")
             }
             Spacer(Modifier.height(12.dp))
         }
@@ -389,7 +391,7 @@ private fun SyncCard(synced: Boolean, selection: Selection, slots: Map<Side, Bed
 }
 
 @Composable
-private fun MotorRow(motor: Motor, controller: BedController) {
+private fun MotorRow(motor: Motor, controller: BedController, waitingFor: String?) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(motor.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(0.9f))
         HoldButton(
@@ -398,6 +400,7 @@ private fun MotorRow(motor: Motor, controller: BedController) {
             onPress = { controller.startHold(motor.up, "${motor.label} up") },
             onRelease = controller::endHold,
             modifier = Modifier.weight(1f),
+            waiting = waitingFor == "${motor.label} up",
         )
         HoldButton(
             icon = Icons.Rounded.KeyboardArrowDown,
@@ -405,6 +408,7 @@ private fun MotorRow(motor: Motor, controller: BedController) {
             onPress = { controller.startHold(motor.down, "${motor.label} down") },
             onRelease = controller::endHold,
             modifier = Modifier.weight(1f),
+            waiting = waitingFor == "${motor.label} down",
         )
     }
 }

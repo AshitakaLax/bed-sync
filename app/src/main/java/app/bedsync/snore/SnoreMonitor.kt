@@ -108,7 +108,7 @@ class SnoreMonitor(private val context: Context, private val beds: BedRepository
     internal fun onListening(startMs: Long, modelReady: Boolean) {
         val night = _settings.value
         session = night
-        beds.keepConnected(night.side)
+        beds.keepConnected(night.side, KEEP_REASON)
         val newResponder = SnoreResponder(scope, night, System::currentTimeMillis, bedsForResponder, ::record)
         responder = newResponder
         newResponder.start()
@@ -147,7 +147,7 @@ class SnoreMonitor(private val context: Context, private val beds: BedRepository
         responder = null
         watchers.forEach { it.cancel() }
         watchers = emptyList()
-        session?.let { beds.stopKeepingConnected(it.side) }
+        session?.let { beds.stopKeepingConnected(it.side, KEEP_REASON) }
         if (session != null) updateTonight { it.copy(end = endMs) }
         session = null
         _live.value = Live(problem = problem)
@@ -212,5 +212,6 @@ class SnoreMonitor(private val context: Context, private val beds: BedRepository
 
     private companion object {
         const val CONNECT_WAIT_MS = 30_000L
+        const val KEEP_REASON = "snore"
     }
 }

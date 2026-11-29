@@ -99,6 +99,10 @@ class BedLink(
         _state.value = if (address == null) LinkState(LinkStatus.NOT_SET) else LinkState(LinkStatus.OFF, "Not connected")
     }
 
+    override fun wake() {
+        if (wanted && _state.value.status == LinkStatus.RETRYING) retryNow()
+    }
+
     /** Drops any connection or pending retry and tries again now. */
     fun retryNow() {
         if (!wanted) return

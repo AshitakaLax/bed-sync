@@ -45,5 +45,81 @@
             android:name=".snore.SnoreService"
             android:exported="false"
             android:foregroundServiceType="microphone|connectedDevice" />
+
+        <!-- Quick controls: tiles and the widget, run through a short foreground service -->
+        <service
+            android:name=".quick.QuickActionService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+        <service
+            android:name=".quick.FlatTile"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_flat"
+            android:label="@string/tile_flat"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".quick.ZeroGTile"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_zero_g"
+            android:label="@string/tile_zero_g"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".quick.AntiSnoreTile"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_anti_snore"
+            android:label="@string/tile_anti_snore"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".quick.MemoryTile"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_memory"
+            android:label="@string/tile_memory"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".quick.LightTile"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_light"
+            android:label="@string/tile_light"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".quick.StopTile"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_stop"
+            android:label="@string/tile_stop"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <receiver
+            android:name=".quick.BedWidget"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/bed_widget_info" />
+        </receiver>
     </application>
 </manifest>

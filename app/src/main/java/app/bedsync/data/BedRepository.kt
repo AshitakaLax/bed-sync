@@ -13,6 +13,9 @@ import app.bedsync.ble.BleLog
 import app.bedsync.control.BedController
 import app.bedsync.control.LinkStatus
 import app.bedsync.control.Side
+import app.bedsync.quick.QuickAction
+import app.bedsync.quick.QuickActionRunner
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -31,7 +34,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * the controller. It lives as long as the app process.
  */
 class BedRepository(private val context: Context) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    /** Lives as long as the app; for work that must outlast a screen or a service. */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val store = BedStore(context)
 
     val log = BleLog()
@@ -90,21 +94,58 @@ class BedRepository(private val context: Context) {
         pauseJob?.cancel()
         pauseJob = scope.launch {
             delay(DISCONNECT_AFTER_MS)
-            links.filterKeys { it !in kept }.values.forEach { it.stop() }
+            links.filterKeys { !isKept(it) }.values.forEach { it.stop() }
         }
     }
 
-    /** Beds that stay connected with the app off screen, such as the one the snore response moves. */
-    private val kept = mutableSetOf<Side>()
+    /**
+     * Beds that stay connected with the app off screen, each with its reasons: the snore response's
+     * bed, or the beds a tile or the widget just moved. A bed lets go when its last reason does.
+     */
+    private val kept = mutableMapOf<Side, MutableSet<String>>()
 
-    fun keepConnected(side: Side) {
-        kept += side
+    private fun isKept(side: Side) = kept[side]?.isNotEmpty() == true
+
+    fun keepConnected(side: Side, reason: String) {
+        kept.getOrPut(side) { mutableSetOf() } += reason
         if (!choosingBed) links.getValue(side).start()
     }
 
-    fun stopKeepingConnected(side: Side) {
-        kept -= side
-        if (!active && !choosingBed) links.getValue(side).stop()
+    fun stopKeepingConnected(side: Side, reason: String) {
+        kept[side]?.remove(reason)
+        if (!active && !choosingBed && !isKept(side)) links.getValue(side).stop()
+    }
+
+    /** Who a tile or the widget would move now: what the remote controls. */
+    fun quickTargets(action: QuickAction): Set<Side> =
+        if (action == QuickAction.STOP) Side.entries.filter { _slots.value.getValue(it).isSetUp }.toSet() else controller.targets()
+
+    fun describe(targets: Set<Side>): String = when {
+        targets.size > 1 -> "both beds"
+        targets.isEmpty() -> "no beds yet"
+        else -> _slots.value.getValue(targets.first()).name
+    }
+
+    /**
+     * Runs a tile's or the widget's action, with the app on screen or not: connects the beds it
+     * needs, sends it the way the remote would (STOP without waiting; see [QuickActionRunner]), and
+     * keeps those beds connected for follow-up presses until [endQuickActions]. Returns null when it
+     * was sent, or why it wasn't.
+     */
+    suspend fun runQuickAction(action: QuickAction): String? {
+        val targets = quickTargets(action)
+        if (targets.isEmpty()) return "Choose your beds in Bed Sync first."
+        targets.firstOrNull { !_slots.value.getValue(it).isSetUp }?.let {
+            return "Choose your ${it.defaultName.lowercase(Locale.ROOT)} in Bed Sync first."
+        }
+        targets.forEach { keepConnected(it, QUICK) }
+        return QuickActionRunner(controller, { awaitConnected(it, QUICK_CONNECT_MS) }, { _slots.value.getValue(it).name })
+            .run(action, targets)
+    }
+
+    /** Lets go of the beds that tiles and the widget kept connected. */
+    fun endQuickActions() {
+        Side.entries.forEach { stopKeepingConnected(it, QUICK) }
     }
 
     /** Connects [side] if need be and waits until it is ready, or gives up after [timeoutMs]. */
@@ -132,7 +173,7 @@ class BedRepository(private val context: Context) {
     fun endChoosingBed() {
         choosingBed = false
         scanner.stop()
-        links.forEach { (side, link) -> if (active || side in kept) link.start() }
+        links.forEach { (side, link) -> if (active || isKept(side)) link.start() }
     }
 
     fun assign(side: Side, address: String, deviceName: String?) {
@@ -183,7 +224,7 @@ class BedRepository(private val context: Context) {
                 BluetoothAdapter.STATE_ON -> {
                     _bluetoothOn.value = true
                     // Only links that are wanted reconnect; the others ignore it.
-                    if ((active || kept.isNotEmpty()) && !choosingBed) links.values.forEach { it.retryNow() }
+                    if ((active || kept.values.any { it.isNotEmpty() }) && !choosingBed) links.values.forEach { it.retryNow() }
                 }
                 BluetoothAdapter.STATE_OFF -> {
                     _bluetoothOn.value = false
@@ -205,5 +246,7 @@ class BedRepository(private val context: Context) {
 
     private companion object {
         const val DISCONNECT_AFTER_MS = 30_000L
+        const val QUICK = "quick"
+        const val QUICK_CONNECT_MS = 15_000L
     }
 }
